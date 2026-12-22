@@ -1,38 +1,10 @@
-.App {
-  text-align: center;
-}
-
-.App-logo {
-  height: 40vmin;
-  pointer-events: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .App-logo {
-    animation: App-logo-spin infinite 20s linear;
-  }
-}
-
-.App-header {
-  background-color: #282c34;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  font-size: calc(10px + 2vmin);
-  color: white;
-}
-
-.App-link {
-  color: #61dafb;
-}
-
-@keyframes App-logo-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
+html,body,#root{margin:0;height:100%;background:#0d0b3d;font-family:system-ui,sans-serif}
+.loader{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:20px;background:#0d0b3d;color:#fff}
+.ring{width:90px;height:90px;border-radius:50%;border:6px solid #2b25a8;border-top-color:#d4ff1f;animation:spin 1s linear infinite}
+.bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:10px}
+button{background:#d4ff1f;border:0;border-radius:24px;padding:12px 22px;font-weight:700;cursor:pointer}
+@keyframes spin{to{transform:rotate(360deg)}}
+.bar{align-items:center;white-space:nowrap}
+.notice{background:#14123a;color:#fff;padding:10px 16px;border-radius:12px;white-space:normal;max-width:60vw}
+.player{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;background:rgba(8,6,33,.85)}
+.player iframe{width:min(80vw,960px);aspect-ratio:16/9;border:2px solid #5a52e0;border-radius:16px}

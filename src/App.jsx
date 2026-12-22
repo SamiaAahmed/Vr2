@@ -1,0 +1,62 @@
+import { Suspense, useEffect, useState } from "react";
+import { Canvas } from "@react-three/fiber";
+import { OrbitControls, useProgress } from "@react-three/drei";
+import { XR, XROrigin, createXRStore } from "@react-three/xr";
+import Room from "./components/Room";
+import Book from "./components/Book";
+import Panels from "./components/Panels";
+import { getProjects } from "./lib/data";
+import { startAudio } from "./lib/audio";
+
+const store = createXRStore();
+
+export default function App() {
+  const [projects, setProjects] = useState(null);
+  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState(null);
+  const [error, setError] = useState("");
+  const [player, setPlayer] = useState("");
+  const { active, progress } = useProgress();
+
+  useEffect(() => {
+    window.addEventListener("pointerdown", startAudio, { once: true });
+    getProjects().then((r) => {
+      setProjects(r.projects);
+      setError(r.error || "");
+    });
+  }, []);
+
+  return (
+    <>
+      <Canvas camera={{ position: [0, 0.45, 0], fov: 50 }} dpr={[1, 2]}>
+        <XR store={store}>
+          <XROrigin position={[0, -0.7, 0]} />
+          <ambientLight intensity={0.9} />
+          <directionalLight position={[-2, 4, 1]} intensity={1.1} />
+          <Suspense fallback={null}>
+            <Room />
+            {projects && <Book projects={projects} page={page} setPage={(p) => { setPage(p); setSelected(null); }} onSelect={setSelected} />}
+          </Suspense>
+          {selected && <Panels project={selected} onClose={() => setSelected(null)} onPlay={setPlayer} />}
+          <OrbitControls makeDefault target={[0, 0.73, -2.2]} enablePan={false} enableZoom={false} rotateSpeed={0.4} minPolarAngle={1.45} maxPolarAngle={1.85} />
+        </XR>
+      </Canvas>
+      {(!projects || active) && (
+        <div className="loader">
+          <div className="ring" />
+          <p>Loading {Math.round(progress)}%</p>
+        </div>
+      )}
+      <div className="bar">
+        {error && <span className="notice">{error}</span>}
+        <button onClick={() => store.enterVR()}>Enter VR</button>
+      </div>
+      {player && (
+        <div className="player">
+          <iframe src={player} title="Project video" allow="autoplay; fullscreen; encrypted-media" allowFullScreen />
+          <button onClick={() => setPlayer("")}>Close video</button>
+        </div>
+      )}
+    </>
+  );
+}
