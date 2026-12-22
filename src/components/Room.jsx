@@ -1,21 +1,64 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { RoundedBox } from "@react-three/drei";
-import { BackSide, CylinderGeometry, DoubleSide, Shape } from "three";
+import { Environment, Lightformer, RoundedBox } from "@react-three/drei";
+import { AdditiveBlending, BackSide, CylinderGeometry, DoubleSide, NoColorSpace, RepeatWrapping, Shape } from "three";
 import { canvasTexture, text } from "../lib/textures";
 
 const LIME = "#d4ff1f";
 const VIOLET = "#8f8cff";
 const BLUE = "#25209a";
-const WHITE = "#aaa6dc";
+const WHITE = "#c3beee";
+const DARK = "#14104c";
 const NAVY = "#080621";
 
 function Glow({ color }) {
   return <meshBasicMaterial color={color} toneMapped={false} />;
 }
 
-function Paint({ color, rough = 0.35 }) {
-  return <meshStandardMaterial color={color} roughness={rough} metalness={0.15} side={DoubleSide} />;
+const tiled = (size, x, y, draw) => {
+  const t = canvasTexture(size, size, draw);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.repeat.set(x, y);
+  return t;
+};
+
+const speckle = (g, size, count, alpha) => {
+  for (let i = 0; i < count; i++) {
+    g.fillStyle = `rgba(${i % 2 ? "255,255,255" : "0,0,40"},${Math.random() * alpha})`;
+    g.fillRect(Math.random() * size, Math.random() * size, 2, 2);
+  }
+};
+
+let grainMap;
+function grain() {
+  if (grainMap) return grainMap;
+  grainMap = tiled(512, 3, 3, (g) => {
+    g.fillStyle = "#e8e8e8";
+    g.fillRect(0, 0, 512, 512);
+    speckle(g, 512, 26000, 0.35);
+  });
+  grainMap.colorSpace = NoColorSpace;
+  return grainMap;
+}
+
+function Paint({ color, rough = 0.42 }) {
+  return <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.06} roughness={rough} metalness={0.2} envMapIntensity={0.9} roughnessMap={grain()} bumpMap={grain()} bumpScale={0.5} side={DoubleSide} />;
+}
+
+function Shadow({ position, size }) {
+  const map = useMemo(() => canvasTexture(256, 256, (g) => {
+    const fade = g.createRadialGradient(128, 128, 20, 128, 128, 128);
+    fade.addColorStop(0, "rgba(5,3,30,0.75)");
+    fade.addColorStop(1, "rgba(5,3,30,0)");
+    g.fillStyle = fade;
+    g.fillRect(0, 0, 256, 256);
+  }), []);
+  return (
+    <mesh position={position} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={size} />
+      <meshBasicMaterial map={map} transparent depthWrite={false} />
+    </mesh>
+  );
 }
 
 function Ring({ radius, thick = 0.02, color = LIME, position, tilt = 0, speed = 0 }) {
@@ -55,9 +98,20 @@ function Arch({ position, turn = 0, w, h, color = BLUE, inside = "#3a32b0" }) {
   return (
     <group position={position} rotation={[0, turn, 0]}>
       <mesh>
-        <extrudeGeometry args={[archShape(w, h, t), { depth: 0.25, bevelSize: 0.015, bevelThickness: 0.015, curveSegments: 48 }]} />
+        <extrudeGeometry args={[archShape(w, h, t), { depth: 0.25, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 6, curveSegments: 96 }]} />
         <Paint color={color} />
       </mesh>
+      <mesh position={[0, 0, -0.03]}>
+        <extrudeGeometry args={[archShape(w + 0.07, h + 0.035, 0.055), { depth: 0.31, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 4, curveSegments: 96 }]} />
+        <Paint color="#6d66d6" rough={0.25} />
+      </mesh>
+      <mesh position={[0, 0, 0.172]}>
+        <shapeGeometry args={[archShape(w - t * 2, h - t, 0.11), 96]} />
+        <meshBasicMaterial color={LIME} transparent opacity={0.1} blending={AdditiveBlending} depthWrite={false} />
+      </mesh>
+      {[-1, 1].map((side) => (
+        <Box key={side} position={[side * (w / 2 - t / 2), 0.06, 0.125]} size={[t + 0.1, 0.12, 0.38]} color={color} radius={0.015} />
+      ))}
       <mesh position={[0, 0, 0.12]}>
         <extrudeGeometry args={[archShape(w - t * 2, h - t, 0.035), { depth: 0.04, bevelEnabled: false, curveSegments: 48 }]} />
         <Glow color={LIME} />
@@ -82,39 +136,30 @@ function Box({ position, size, color, turn = 0, radius = 0.05 }) {
   );
 }
 
-function Stairs({ position, turn, width }) {
-  return (
-    <group position={position} rotation={[0, turn, 0]}>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <group key={i} position={[0, 0.045 + i * 0.09, -i * 0.18]}>
-          <Box position={[0, 0, 0]} size={[width, 0.09, 0.22]} color="#14104c" radius={0.01} />
-          <mesh position={[0, 0.046, 0.11]}>
-            <boxGeometry args={[width, 0.008, 0.008]} />
-            <Glow color="#6a63d8" />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
+const at = (a, r, y = 0) => [Math.sin(a) * r, y, Math.cos(a) * r];
 
-function Band({ radius, y, height, start, length, color }) {
+function Curve({ r, y, h, from = 0, length = Math.PI * 2, color, glass, glow }) {
   return (
     <mesh position={[0, y, 0]}>
-      <cylinderGeometry args={[radius, radius, height, 64, 1, true, start, length]} />
-      <Paint color={color} />
+      <cylinderGeometry args={[r, r, h, 96, 1, true, from, length]} />
+      {glow ? <meshBasicMaterial color={color} side={DoubleSide} toneMapped={false} />
+        : glass ? <meshStandardMaterial color={color} transparent opacity={0.25} roughness={0.05} side={DoubleSide} depthWrite={false} />
+        : <Paint color={color} />}
     </mesh>
   );
 }
 
-function Sparks({ position, color, turn = 0 }) {
+function Plant({ position, size = 1 }) {
   return (
-    <group position={position} rotation={[0, 0, turn]}>
-      {[-0.7, 0, 0.7].map((a) => (
-        <mesh key={a} position={[-Math.sin(a) * 0.055, Math.cos(a) * 0.055, 0]} rotation={[0, 0, a]}>
-          <capsuleGeometry args={[0.006, 0.04, 4, 8]} />
-          <Glow color={color} />
-        </mesh>
+    <group position={position} scale={size}>
+      <Box position={[0, 0.14, 0]} size={[0.34, 0.28, 0.3]} color={WHITE} />
+      {[-1.1, -0.7, -0.35, 0, 0.35, 0.7, 1.1].map((a, i) => (
+        <group key={a} position={[0, 0.28, 0]} rotation={[0, (i % 3) * 0.5, a]}>
+          <mesh position={[0, 0.2, 0]} scale={[0.32, 1, 0.08]}>
+            <sphereGeometry args={[0.2, 16, 12]} />
+            <Paint color={i % 2 ? "#2f7a8c" : "#1d5470"} />
+          </mesh>
+        </group>
       ))}
     </group>
   );
@@ -137,16 +182,49 @@ export default function Room() {
       });
     });
   }), []);
-  const name = useMemo(() => canvasTexture(1024, 720, (g) => {
-    g.fillStyle = "#121030";
-    g.fillRect(0, 0, 1024, 720);
-    text(g, "Samia", 210, 230, 160, "#fff");
-    text(g, "Ahmed", 210, 400, 160, "#fff");
-    g.fillStyle = LIME;
-    g.fillRect(320, 445, 380, 14);
+  const tiles = useMemo(() => tiled(1024, 10, 10, (g) => {
+    g.fillStyle = "#8984c4";
+    g.fillRect(0, 0, 1024, 1024);
+    speckle(g, 1024, 40000, 0.16);
+    g.lineWidth = 2;
+    for (let i = 0; i < 26; i++) {
+      let x = Math.random() * 1024, y = Math.random() * 1024;
+      g.strokeStyle = "rgba(230,228,255,0.18)";
+      g.beginPath();
+      g.moveTo(x, y);
+      for (let k = 0; k < 6; k++) g.lineTo((x += Math.random() * 90 - 30), (y += Math.random() * 90 - 45));
+      g.stroke();
+    }
+    g.strokeStyle = "#5a549c";
+    g.lineWidth = 5;
+    for (let p = 0; p <= 1024; p += 512) {
+      g.strokeRect(p, -5, 0.1, 1034);
+      g.strokeRect(-5, p, 1034, 0.1);
+    }
+  }), []);
+  const panels = useMemo(() => tiled(512, 36, 4, (g) => {
+    const shade = g.createLinearGradient(0, 0, 512, 0);
+    shade.addColorStop(0, "#171254");
+    shade.addColorStop(0.5, "#0f0b3c");
+    shade.addColorStop(1, "#0a0730");
+    g.fillStyle = shade;
+    g.fillRect(0, 0, 512, 512);
+    speckle(g, 512, 12000, 0.1);
+    g.fillStyle = "#050320";
+    g.fillRect(0, 0, 14, 512);
+    g.fillRect(0, 0, 512, 8);
+    g.fillStyle = "#2c2580";
+    g.fillRect(14, 0, 4, 512);
+  }), []);
+  const name = useMemo(() => canvasTexture(1024, 560, (g) => {
+    g.fillStyle = "#1a1672";
+    g.fillRect(0, 0, 1024, 560);
     g.textAlign = "center";
-    text(g, "UX/UI Designer", 510, 570, 64, "#fff");
-    text(g, "Frontend Developer", 510, 650, 64, "#fff");
+    text(g, "Samia Ahmed", 512, 230, 130, "#fff");
+    text(g, "UX/UI Designer", 512, 370, 70, LIME);
+    text(g, "Frontend Developer", 512, 470, 70, "#fff");
+    text(g, "*", 110, 390, 90, "#ff4fa3");
+    text(g, "*", 914, 390, 90, "#ff4fa3");
   }), []);
   useFrame((_, d) => (band.current.rotation.y += d * 0.25));
 
@@ -155,25 +233,24 @@ export default function Room() {
       <color attach="background" args={[NAVY]} />
       <fog attach="fog" args={[NAVY, 6, 16]} />
       <mesh geometry={wall} position={[0, 3, 0]}>
-        <meshBasicMaterial color="#0c0930" side={BackSide} />
+        <meshBasicMaterial map={panels} side={BackSide} />
       </mesh>
-      <lineSegments position={[0, 3, 0]}>
-        <edgesGeometry args={[wall]} />
-        <lineBasicMaterial color="#1f1a5e" />
-      </lineSegments>
-      {[0.9, 1.7, 2.5, 3.3].map((y) => <Ring key={y} radius={5.97} thick={0.006} color="#1f1a5e" position={[0, y, 0]} />)}
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[6, 72]} />
-        <meshStandardMaterial color="#8c88c8" roughness={0.3} metalness={0.25} />
+        <circleGeometry args={[6, 128]} />
+        <meshStandardMaterial map={tiles} roughness={0.22} metalness={0.35} envMapIntensity={1.2} />
       </mesh>
-      <gridHelper args={[12, 36, "#b9d86a", "#b9d86a"]} position={[0, 0.002, 0]} material-transparent material-opacity={0.25} />
-      {[[-1.35, -1.9], [1.55, -2]].map(([x, z]) => (
-        <mesh key={x} position={[x, 0.008, z]}>
-          <cylinderGeometry args={[0.7, 0.7, 0.012, 64]} />
-          <Paint color="#2d2890" rough={0.1} />
-        </mesh>
-      ))}
+      <Shadow position={[0, 0.004, -2.2]} size={[2.2, 2.2]} />
+      <Shadow position={[-1.02, 0.006, -1.75]} size={[1.2, 0.8]} />
 
+      {/* studio reflections, generated in the scene (no download) */}
+      <Environment resolution={256} frames={1}>
+        <Lightformer position={[0, 5, -2]} rotation={[Math.PI / 2, 0, 0]} scale={[6, 6, 1]} intensity={1.2} color="#cfd0ff" />
+        <Lightformer position={[-5, 2, -2]} rotation={[0, Math.PI / 2, 0]} scale={[5, 1, 1]} intensity={2} color="#6f66ff" />
+        <Lightformer position={[5, 2, -2]} rotation={[0, -Math.PI / 2, 0]} scale={[5, 1, 1]} intensity={1.6} color={LIME} />
+        <Lightformer position={[0, 2, 5]} rotation={[0, Math.PI, 0]} scale={[8, 3, 1]} intensity={0.6} />
+      </Environment>
+      <pointLight position={[-2.6, 2.6, -3]} color="#b9b4ff" intensity={4} distance={5} />
+      <pointLight position={[2.6, 2.6, -3]} color="#8f86ff" intensity={4} distance={5} />
       <mesh ref={band} position={[0, 0.12, -2.2]}>
         <cylinderGeometry args={[0.68, 0.68, 0.14, 96]} />
         <meshBasicMaterial attach="material-0" map={words} toneMapped={false} />
@@ -189,46 +266,68 @@ export default function Room() {
       <Ring radius={0.6} thick={0.014} color={VIOLET} position={[0, 1.56, -2.3]} tilt={0.1} speed={0.5} />
       <Ring radius={0.68} thick={0.012} color={VIOLET} position={[0, 1.35, -2.3]} tilt={-0.09} speed={-0.35} />
 
-      <Arch position={[1.4, 0.45, -5]} turn={-0.2} w={0.75} h={1.25} />
-      <Arch position={[-2, 0.45, -5]} turn={0.3} w={0.55} h={0.8} />
-      <Arch position={[-1.05, 0.45, -5.3]} w={0.6} h={1.1} color={WHITE} inside="#14104a" />
-      <Arch position={[2.15, 0.2, -4.6]} turn={-0.4} w={0.8} h={2} inside="#0c0930" />
-      <Arch position={[-2.9, 0, -3.7]} turn={0.55} w={1.25} h={2.15} color={WHITE} inside="#0c0930" />
-      <Arch position={[-3.5, 0, -3.2]} turn={0.8} w={1.5} h={2.7} inside="#0c0930" />
-      <Stairs position={[-1.7, 0, -4]} turn={0.3} width={1.7} />
-      <Stairs position={[1.6, 0, -4]} turn={-0.3} width={1.2} />
-
-      <Band radius={4} y={1.85} height={0.4} start={1.9} length={0.82} color={WHITE} />
-      <Band radius={3.97} y={1.6} height={0.1} start={1.9} length={0.84} color={BLUE} />
-      <Band radius={3.9} y={0.2} height={0.18} start={1.9} length={0.75} color={WHITE} />
-      <Box position={[2.6, 0.8, -3.1]} size={[0.9, 1.3, 0.4]} color={WHITE} turn={-0.6} radius={0.04} />
-      <Box position={[1.55, 0.12, -2.45]} size={[0.6, 0.2, 0.3]} color="#0e0b36" turn={-0.3} />
-      <Box position={[1.75, 0.2, -2]} size={[0.5, 0.4, 0.3]} color="#0e0b36" turn={-0.6} />
-      <Box position={[-2.3, 0.22, -2.9]} size={[0.8, 0.44, 0.4]} color={WHITE} turn={0.6} />
-
-      <group position={[-2.3, 0.62, -2.9]}>
-        {[-1, -0.5, 0, 0.5, 1].map((a) => (
-          <mesh key={a} position={[Math.sin(a) * 0.16, Math.cos(a) * 0.16, 0]} rotation={[0, 0, -a]} scale={[0.4, 1, 0.15]}>
-            <sphereGeometry args={[0.16, 24, 16]} />
-            <Paint color="#14104a" />
+      {/* three curved steps up to the gallery, all the way around */}
+      {[[4.3, 0.1], [4.55, 0.2], [4.8, 0.3]].map(([r, y]) => (
+        <group key={r}>
+          <mesh position={[0, y, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[r, 5.98, 96]} />
+            <Paint color="#2d2890" />
           </mesh>
-        ))}
-      </group>
-      <Sparks position={[-0.62, 0.9, -2.3]} color="#ff4fa3" turn={0.5} />
+          <Curve r={r} y={y - 0.05} h={0.1} color={DARK} />
+          <Curve r={r - 0.005} y={y} h={0.012} color={VIOLET} glow />
+        </group>
+      ))}
 
-      <group position={[-1.02, 0.24, -1.75]} rotation={[0, 0.45, 0]}>
-        <RoundedBox args={[0.72, 0.48, 0.14]} radius={0.06} smoothness={6}>
-          <Paint color={BLUE} rough={0.15} />
+      {/* front wall: the same three doorways mirrored left and right */}
+      {[-1, 1].map((side) => (
+        <group key={side}>
+          {[[0.18, 0.7, 1.3, WHITE], [0.48, 1.1, 2.1, BLUE], [0.82, 1.25, 2.55, WHITE]].map(([offset, w, h, color]) => {
+            const a = Math.PI + side * offset;
+            return <Arch key={offset} position={at(a, 5.15, 0.3)} turn={a + Math.PI} w={w} h={h} color={color} inside="#0c0930" />;
+          })}
+          <Plant position={at(Math.PI + side * 0.65, 4.9, 0.3)} />
+        </group>
+      ))}
+
+      {/* side and back doorways */}
+      {[-0.5, -0.25, 0, 0.25, 0.5].map((k, i) => (
+        <Arch key={k} position={at(k * Math.PI, 5.15, 0.3)} turn={k * Math.PI + Math.PI} w={i % 2 ? 0.9 : 1.25} h={i % 2 ? 1.8 : 2.4} color={i % 2 ? WHITE : BLUE} inside="#0c0930" />
+      ))}
+
+      {/* one upper gallery resting above the doorways */}
+      <Curve r={5.25} y={3.1} h={0.35} color={WHITE} />
+      <Curve r={5.22} y={2.91} h={0.025} color={LIME} glow />
+      <Curve r={5.25} y={3.47} h={0.38} color={VIOLET} glass />
+      {Array.from({ length: 48 }, (_, i) => (
+        <mesh key={i} position={at((i / 48) * Math.PI * 2, 5.24, 3.47)}>
+          <cylinderGeometry args={[0.014, 0.014, 0.4, 12]} />
+          <meshStandardMaterial color="#d9d6ff" metalness={0.9} roughness={0.2} />
+        </mesh>
+      ))}
+      <Curve r={5.21} y={3.28} h={0.04} color="#6d66d6" />
+      <Curve r={5.25} y={3.67} h={0.025} color={VIOLET} glow />
+
+      {/* name sign, built like the book stand: navy body with glowing lime rims */}
+      <group position={[-1.02, 0.27, -1.75]} rotation={[0, 0.45, 0]}>
+        <RoundedBox args={[0.76, 0.42, 0.14]} radius={0.065} smoothness={8}>
+          <meshStandardMaterial color="#181466" roughness={0.3} metalness={0.25} />
         </RoundedBox>
-        <RoundedBox args={[0.045, 0.42, 0.02]} radius={0.009} position={[-0.3, 0, 0.07]}>
-          <Glow color={LIME} />
-        </RoundedBox>
-        <mesh position={[0.03, 0, 0.072]}>
-          <planeGeometry args={[0.58, 0.41]} />
+        <mesh position={[0, 0, 0.0715]}>
+          <planeGeometry args={[0.64, 0.35]} />
           <meshBasicMaterial map={name} toneMapped={false} />
         </mesh>
-        <Sparks position={[0.22, 0.09, 0.08]} color={LIME} turn={-0.9} />
-        <Sparks position={[-0.2, -0.02, 0.08]} color={LIME} turn={1.4} />
+        {[-1, 1].map((side) => (
+          <group key={side} position={[0, side * 0.195, 0.072]} rotation={[0, 0, Math.PI / 2]}>
+            <mesh>
+              <capsuleGeometry args={[0.009, 0.62, 8, 16]} />
+              <Glow color={LIME} />
+            </mesh>
+            <mesh>
+              <capsuleGeometry args={[0.022, 0.62, 8, 16]} />
+              <meshBasicMaterial color={LIME} transparent opacity={0.13} depthWrite={false} />
+            </mesh>
+          </group>
+        ))}
       </group>
     </>
   );

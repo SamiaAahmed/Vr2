@@ -41,7 +41,7 @@ export default function App() {
       <Canvas camera={{ position: [0, 0.45, 0], fov: 50 }} dpr={[1, 2]}>
         <XR store={store}>
           <XROrigin position={[0, -0.7, 0]} />
-          <ambientLight intensity={0.9} />
+          <ambientLight intensity={0.45} />
           <directionalLight position={[-2, 4, 1]} intensity={1.1} />
           <Zone inside={inside} onChange={changeZone} />
           <Suspense fallback={null}>
@@ -49,7 +49,8 @@ export default function App() {
             {inside && projects && <Book projects={projects} page={page} setPage={(p) => { setPage(p); setSelected(null); }} onSelect={setSelected} />}
           </Suspense>
           {inside && selected && <Panels project={selected} onClose={() => setSelected(null)} onPlay={setPlayer} />}
-          <OrbitControls makeDefault target={[0, 0.73, -2.2]} enablePan={false} enableZoom={false} rotateSpeed={0.4} minPolarAngle={1.45} maxPolarAngle={1.85} />
+          {/* drag turns your view from where you stand, like turning your head */}
+          <OrbitControls makeDefault target={[0, 0.4513, -0.01]} enablePan={false} enableZoom={false} rotateSpeed={-0.3} minPolarAngle={1.45} maxPolarAngle={1.85} />
         </XR>
       </Canvas>
       {(!projects || active) && (

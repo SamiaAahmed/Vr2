@@ -30,8 +30,8 @@ export async function getProjects() {
   const failed = p.error || i.error || c.error;
   if (failed) return { projects: demo, error: `Supabase: ${failed.message}` };
   if (!p.data.length) return { projects: demo, error: "Supabase returned 0 projects: check the public select policy" };
-  const projects = p.data.map((row) => normalize(row, i.data, c.data)).filter((row) => row.video_url);
-  if (!projects.length) return { projects: demo, error: "No projects have a video link yet" };
+  const projects = p.data.map((row) => normalize(row, i.data, c.data)).filter((row) => row.video_url || (/\bapps?\b|application/i.test(row.category) && row.image_url));
+  if (!projects.length) return { projects: demo, error: "No projects with a video, or apps with images, yet" };
   const error = i.data.length ? "" : "Supabase returned 0 images: check the public select policy on project_images";
   return { projects: projects.sort((a, b) => a.category.localeCompare(b.category)), error };
 }

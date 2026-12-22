@@ -97,7 +97,7 @@ export default function Panels({ project, onClose, onPlay }) {
   return (
     <>
       <Panel position={[-1.02, 0.8, -1.8]} map={study} onClose={onClose} />
-      <Panel position={[1.05, 0.62, -1.8]} map={video ? video.map : cover} onClose={onClose} onOpen={open} />
+      {src && <Panel position={[1.05, 0.62, -1.8]} map={video ? video.map : cover} onClose={onClose} onOpen={open} />}
     </>
   );
 }
