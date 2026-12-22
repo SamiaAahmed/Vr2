@@ -27,20 +27,71 @@ export function text(g, value, x, y, size, color, width = 9999) {
   g.fillText(line, x, y);
 }
 
+// Draws a spinner while the image loads, then the image.
+// "after" redraws anything that must stay on top of the image.
+export function picture(g, update, src, x, y, w, h, { fit = "cover", after } = {}) {
+  if (!src) return;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const r = Math.min(w, h) * 0.13;
+  let angle = 0;
+
+  const paint = (content) => {
+    g.save();
+    g.beginPath();
+    g.roundRect(x, y, w, h, 18);
+    g.clip();
+    g.fillStyle = "#14123a";
+    g.fillRect(x, y, w, h);
+    content();
+    g.restore();
+    if (after) after();
+    update();
+  };
+
+  const label = (value, top) => {
+    g.textAlign = "center";
+    text(g, value, cx, top, 26, "#fff");
+    g.textAlign = "left";
+  };
+
+  const spin = () => paint(() => {
+    g.lineWidth = r * 0.25;
+    g.lineCap = "round";
+    g.strokeStyle = "#2b25a8";
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.stroke();
+    g.strokeStyle = "#d4ff1f";
+    g.beginPath();
+    g.arc(cx, cy, r, angle, angle + Math.PI / 2);
+    g.stroke();
+    label("Loading...", cy + r + 40);
+    angle += 0.5;
+  });
+
+  spin();
+  const timer = setInterval(spin, 100);
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    clearInterval(timer);
+    const pick = fit === "cover" ? Math.max : Math.min;
+    const s = pick(w / img.width, h / img.height);
+    paint(() => g.drawImage(img, x + (w - img.width * s) / 2, y + (h - img.height * s) / 2, img.width * s, img.height * s));
+  };
+  img.onerror = () => {
+    clearInterval(timer);
+    paint(() => label("Image unavailable", cy));
+  };
+  img.src = src;
+}
+
 export function card(w, h, bg, color, title, body, image) {
   return canvasTexture(w, h, (g, update) => {
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
     text(g, title, 50, 90, 56, color, w - 100);
-    text(g, body, 50, image ? h * 0.72 : 240, 34, color, w - 100);
-    if (!image) return;
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      const s = Math.min((w - 100) / img.width, (h * 0.45) / img.height);
-      g.drawImage(img, (w - img.width * s) / 2, h * 0.18, img.width * s, img.height * s);
-      update();
-    };
-    img.src = image;
+    picture(g, update, image, 50, h * 0.22, w - 100, h * 0.7, { fit: "contain" });
   });
 }

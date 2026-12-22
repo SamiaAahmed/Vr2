@@ -5,6 +5,7 @@ import { XR, XROrigin, createXRStore } from "@react-three/xr";
 import Room from "./components/Room";
 import Book from "./components/Book";
 import Panels from "./components/Panels";
+import Zone from "./components/Zone";
 import { getProjects } from "./lib/data";
 import { startAudio } from "./lib/audio";
 
@@ -16,6 +17,7 @@ export default function App() {
   const [selected, setSelected] = useState(null);
   const [error, setError] = useState("");
   const [player, setPlayer] = useState("");
+  const [inside, setInside] = useState(true);
   const { active, progress } = useProgress();
 
   useEffect(() => {
@@ -26,6 +28,14 @@ export default function App() {
     });
   }, []);
 
+  const changeZone = (value) => {
+    setInside(value);
+    if (value) return;
+    setPage(0);
+    setSelected(null);
+    setPlayer("");
+  };
+
   return (
     <>
       <Canvas camera={{ position: [0, 0.45, 0], fov: 50 }} dpr={[1, 2]}>
@@ -33,11 +43,12 @@ export default function App() {
           <XROrigin position={[0, -0.7, 0]} />
           <ambientLight intensity={0.9} />
           <directionalLight position={[-2, 4, 1]} intensity={1.1} />
+          <Zone inside={inside} onChange={changeZone} />
           <Suspense fallback={null}>
             <Room />
-            {projects && <Book projects={projects} page={page} setPage={(p) => { setPage(p); setSelected(null); }} onSelect={setSelected} />}
+            {inside && projects && <Book projects={projects} page={page} setPage={(p) => { setPage(p); setSelected(null); }} onSelect={setSelected} />}
           </Suspense>
-          {selected && <Panels project={selected} onClose={() => setSelected(null)} onPlay={setPlayer} />}
+          {inside && selected && <Panels project={selected} onClose={() => setSelected(null)} onPlay={setPlayer} />}
           <OrbitControls makeDefault target={[0, 0.73, -2.2]} enablePan={false} enableZoom={false} rotateSpeed={0.4} minPolarAngle={1.45} maxPolarAngle={1.85} />
         </XR>
       </Canvas>
