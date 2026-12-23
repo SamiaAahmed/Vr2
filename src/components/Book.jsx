@@ -4,7 +4,7 @@ import { RoundedBox } from "@react-three/drei";
 import { MathUtils, Plane, Vector3 } from "three";
 import Leaf, { W, H } from "./Leaf";
 import { canvasTexture } from "../lib/textures";
-import { coverTexture, loadFonts, spread } from "../lib/pages";
+import { BUTTONS, PAGE_W, PAGE_H, coverTexture, loadFonts, spread } from "../lib/pages";
 import { flipSound, popSound } from "../lib/audio";
 
 const tabTexture = (label, bg, color) => canvasTexture(384, 128, (g) => {
@@ -24,12 +24,11 @@ export default function Book(props) {
   return ready ? <Journal {...props} /> : null;
 }
 
-function Journal({ projects, page, setPage, onSelect }) {
+function Journal({ projects, page, setPage, onOpen }) {
   const root = useRef();
   const dragged = useRef(null);
   const controls = useThree((s) => s.controls);
 
-  // each leaf: front = right half of one project, back = left half of the next
   const faces = useMemo(() => {
     const list = [coverTexture()];
     projects.forEach((p, i) => list.push(spread(p, i + 1, 0), spread(p, i + 1, 1)));
@@ -53,14 +52,26 @@ function Journal({ projects, page, setPage, onSelect }) {
 
   const turn = (next) => {
     const value = MathUtils.clamp(next, 0, count);
-    if (value !== page) flipSound();
+    if (value === page) return;
+    flipSound();
     setPage(value);
   };
 
-  const localX = (e) => {
+  const local = (e) => {
     const plane = new Plane().setFromNormalAndCoplanarPoint(new Vector3(0, 0, 1), root.current.getWorldPosition(new Vector3()));
     const point = e.ray.intersectPlane(plane, new Vector3());
-    return point ? root.current.worldToLocal(point).x : 0;
+    return point ? root.current.worldToLocal(point) : new Vector3();
+  };
+
+  const press = (point) => {
+    const project = projects[page - 1];
+    if (!project) return;
+    const x = ((point.x + W) / (2 * W)) * PAGE_W * 2;
+    const y = ((H / 2 - point.y) / H) * PAGE_H;
+    const hit = BUTTONS.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+    const kind = hit && (hit.kind !== "video" || project.video_url) ? hit.kind : undefined;
+    popSound();
+    onOpen(project, kind);
   };
 
   const handlers = (index) => ({
@@ -69,29 +80,22 @@ function Journal({ projects, page, setPage, onSelect }) {
       e.target.setPointerCapture(e.pointerId);
       if (controls) controls.enabled = false;
       const right = index >= page;
-      dragged.current = { index, right, start: localX(e), t: right ? 0 : 1, moved: 0 };
+      dragged.current = { index, right, start: local(e).x, t: right ? 0 : 1, moved: 0 };
     },
     onPointerMove: (e) => {
       const d = dragged.current;
       if (!d) return;
-      const dx = localX(e) - d.start;
+      const dx = local(e).x - d.start;
       d.moved = Math.max(d.moved, Math.abs(dx));
       d.t = MathUtils.clamp(d.right ? -dx / W : 1 - dx / W, 0, 1);
     },
-    onPointerUp: () => {
+    onPointerUp: (e) => {
       const d = dragged.current;
       if (!d) return;
+      e.stopPropagation();
       dragged.current = null;
       if (controls) controls.enabled = true;
-      if (d.moved < 0.03) {
-        if (page === 0) return turn(1);
-        const chosen = projects[page - 1];
-        if (chosen) {
-          popSound();
-          onSelect(chosen);
-        }
-        return;
-      }
+      if (d.moved < 0.03) return page === 0 ? turn(1) : press(local(e));
       if (d.right && d.t > 0.3) turn(d.index + 1);
       if (!d.right && d.t < 0.7) turn(d.index);
     }
@@ -99,7 +103,7 @@ function Journal({ projects, page, setPage, onSelect }) {
 
   const board = (x, z) => (
     <RoundedBox args={[W + 0.025, H + 0.035, 0.025]} radius={0.01} position={[x, 0, z]}>
-      <meshStandardMaterial color="#1f4796" roughness={0.75} />
+      <meshStandardMaterial color="#181466" roughness={0.5} metalness={0.25} />
     </RoundedBox>
   );
 
@@ -108,27 +112,10 @@ function Journal({ projects, page, setPage, onSelect }) {
       {board(W / 2, -0.04)}
       {page > 0 && board(-W / 2, -0.04)}
       {page === 0 && (
-        <>
-          {/* page edges, elastic band, metal corners and ribbon */}
-          <mesh position={[W / 2 + 0.008, 0, -0.016]}>
-            <boxGeometry args={[W - 0.005, H - 0.008, 0.022]} />
-            <meshStandardMaterial color="#f4f1e8" />
-          </mesh>
-          <mesh position={[W * 0.89, 0, 0.012]}>
-            <boxGeometry args={[0.022, H + 0.04, 0.008]} />
-            <meshStandardMaterial color="#0d0d12" />
-          </mesh>
-          {[-1, 1].map((s) => (
-            <mesh key={s} position={[W - 0.012, s * (H / 2 - 0.012), 0.008]} rotation={[0, 0, Math.PI / 4]}>
-              <boxGeometry args={[0.04, 0.04, 0.008]} />
-              <meshStandardMaterial color="#e8c36a" metalness={0.8} roughness={0.3} />
-            </mesh>
-          ))}
-          <mesh position={[W * 0.3, -H / 2 - 0.045, -0.02]}>
-            <boxGeometry args={[0.028, 0.09, 0.004]} />
-            <meshStandardMaterial color="#ff3d9a" />
-          </mesh>
-        </>
+        <mesh position={[W / 2 + 0.008, 0, -0.016]}>
+          <boxGeometry args={[W - 0.005, H - 0.008, 0.022]} />
+          <meshStandardMaterial color="#f4f1e8" />
+        </mesh>
       )}
       {Array.from({ length: count + 1 }, (_, i) => (
         <Leaf key={i} index={i} front={faces[i * 2]} back={faces[i * 2 + 1]} flipped={i < page} dragged={dragged} handlers={handlers(i)} />

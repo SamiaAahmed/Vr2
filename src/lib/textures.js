@@ -27,8 +27,6 @@ export function text(g, value, x, y, size, color, width = 9999) {
   g.fillText(line, x, y);
 }
 
-// Draws a spinner while the image loads, then the image.
-// "after" redraws anything that must stay on top of the image.
 export function picture(g, update, src, x, y, w, h, { fit = "cover", after } = {}) {
   if (!src) return;
   const cx = x + w / 2;
