@@ -12,29 +12,25 @@ export const SPOTS = [
   Math.PI - 2.27, Math.PI + 2.27, 0
 ];
 
-const archTexture = (image) => canvasTexture(1000, 715, (g) => {
-  const cover = Math.max(1100 / image.width, 800 / image.height);
-  const fit = Math.min(906 / image.width, 620 / image.height);
-  const w = image.width * fit;
-  const h = image.height * fit;
+const ZOOM = 1.14; // spare image around the edges, used by the parallax
+
+let mask;
+const archMask = () => (mask ||= canvasTexture(1000, 715, (g) => {
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, 1000, 715);
+  g.fillStyle = "#fff";
   g.beginPath();
   g.moveTo(0, 715);
   g.lineTo(0, 275);
   g.ellipse(500, 275, 500, 267, 0, Math.PI, Math.PI * 2);
   g.lineTo(1000, 715);
-  g.closePath();
-  g.clip();
-  g.filter = "blur(28px)";
-  g.drawImage(image, 500 - (image.width * cover) / 2, 358 - (image.height * cover) / 2, image.width * cover, image.height * cover);
-  g.filter = "none";
-  g.fillStyle = "rgba(9,7,40,0.7)";
-  g.fillRect(0, 0, 1000, 715);
-  g.drawImage(image, 500 - w / 2, 703 - h, w, h);
-});
+  g.fill();
+}));
 
 function Screen({ url, angle, order, visible }) {
   const ref = useRef();
   const age = useRef(0);
+  const eye = useRef(new Vector3());
   const [maps, setMaps] = useState(null);
   const [zoom, setZoom] = useState(false);
   const [hover, setHover] = useState(false);
@@ -55,7 +51,12 @@ function Screen({ url, angle, order, visible }) {
       if (!alive) return;
       t.colorSpace = SRGBColorSpace;
       t.anisotropy = 8;
-      arch = archTexture(t.image);
+      // fill the whole arch ("cover" crop)
+      arch = t.clone();
+      const ratio = AW / AH / (t.image.width / t.image.height);
+      arch.repeat.set(Math.min(ratio, 1) / ZOOM, Math.min(1 / ratio, 1) / ZOOM);
+      arch.offset.set((1 - arch.repeat.x) / 2, (1 - arch.repeat.y) / 2);
+      arch.needsUpdate = true;
       setMaps({ flat: t, arch });
     });
     return () => {
@@ -69,7 +70,7 @@ function Screen({ url, angle, order, visible }) {
   const w = Math.min(1.3, 1.15 * aspect);
   const h = w / aspect;
 
-  useFrame((_, d) => {
+  useFrame(({ camera, clock }, d) => {
     const g = ref.current;
     if (!g) return;
     age.current += d;
@@ -78,6 +79,16 @@ function Screen({ url, angle, order, visible }) {
     g.scale.setScalar(MathUtils.damp(g.scale.x, size, 7, d));
     g.position.lerp(zoom ? front : home.position, ease);
     g.quaternion.slerp(zoom ? facing : home.quaternion, ease);
+
+    if (!maps) return;
+    // parallax: the image slides behind the arch as you look or move around
+    camera.worldToLocal(g.getWorldPosition(eye.current));
+    const depth = Math.max(-eye.current.z, 1);
+    const t = clock.elapsedTime + order;
+    const x = MathUtils.clamp((-eye.current.x / depth) * 2 + Math.sin(t * 0.25) * 0.5, -1, 1);
+    const y = MathUtils.clamp((-eye.current.y / depth) * 2 + Math.sin(t * 0.18) * 0.8, -1, 1);
+    const { offset, repeat } = maps.arch;
+    offset.set(((1 - repeat.x) / 2) * (1 + x), ((1 - repeat.y) / 2) * (1 + y));
   });
 
   if (!maps) return null;
@@ -101,7 +112,7 @@ function Screen({ url, angle, order, visible }) {
     >
       <mesh key={zoom ? "flat" : "arch"}>
         <planeGeometry args={zoom ? [w, h] : [AW, AH]} />
-        <meshBasicMaterial map={zoom ? maps.flat : maps.arch} color={tint} transparent toneMapped={false} />
+        <meshBasicMaterial map={zoom ? maps.flat : maps.arch} alphaMap={zoom ? null : archMask()} color={tint} transparent toneMapped={false} />
       </mesh>
     </group>
   );

@@ -306,10 +306,9 @@ export default function Room() {
         </group>
       ))}
 
-      {SPOTS.map((a, i) => (
-        <Arch key={a} position={at(a, 5.15, 0.3)} turn={a + Math.PI} w={2.4} h={1.6} t={0.2} rise={0.75} color={i % 4 < 2 ? BLUE : WHITE} inside="#0c0930" />
+      {[...SPOTS, Math.PI].map((a, i) => (
+        <Arch key={a} position={at(a, 5.15, 0.3)} turn={a + Math.PI} w={2.4} h={1.6} t={0.2} rise={0.75} color={a !== Math.PI && i % 4 < 2 ? BLUE : WHITE} inside="#0c0930" />
       ))}
-      <Arch position={at(Math.PI, 5.15, 0.3)} turn={0} w={1.1} h={2.1} color={WHITE} inside="#0c0930" />
       {[-1, 1].map((side) => (
         <Plant key={side} position={at(Math.PI + side * 1.09, 4.9, 0.3)} />
       ))}

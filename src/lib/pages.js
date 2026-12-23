@@ -7,7 +7,7 @@ export const BUTTONS = [
   { kind: "video", label: "Video ▶", x: 392, y: 548, w: 300, h: 88 }
 ];
 
-const C = { bg: "#e9e9e9", blue: "#2347f5", hero: "#2b3bcf", navy: "#181466", lime: "#b2ff00", glow: "#d4ff1f", pink: "#ff3d9a", ink: "#0d0d12" };
+const C = { bg: "#e9e9e9", blue: "#2347f5", hero: "#2b3bcf", navy: "#181466", lime: "#b2ff00", pink: "#ff3d9a", ink: "#0d0d12" };
 const display = (s) => `800 ${s}px Syne, system-ui, sans-serif`;
 const body = (s) => `700 ${s}px "DM Sans", system-ui, sans-serif`;
 
@@ -34,6 +34,13 @@ function write(g, value, x, y, font, color, align = "left") {
   g.textAlign = "left";
 }
 
+// shrinks the text until it fits the width
+function fit(g, value, x, y, size, width, color, align) {
+  g.font = display(size);
+  const scale = Math.min(1, width / g.measureText(value).width);
+  write(g, value, x, y, display(Math.floor(size * scale)), color, align);
+}
+
 function title(g, value, x, y, width) {
   let size = 84;
   let lines;
@@ -58,7 +65,6 @@ export function spread(project, number, side) {
     g.fillStyle = C.blue;
     for (let x = 1; x < PAGE_W * 2; x += 128) g.fillRect(x, 0, 2, PAGE_H);
     for (let y = 40; y < PAGE_H; y += 84) g.fillRect(0, y, PAGE_W * 2, 2);
-
 
     write(g, "Samia · Portfolio 2026", 64, 108, body(30), C.ink);
     g.font = body(28);
@@ -97,23 +103,24 @@ export function spread(project, number, side) {
 }
 
 export function coverTexture() {
-  return canvasTexture(PAGE_W, PAGE_H, (g, update) => {
-    g.fillStyle = C.blue;
-    g.fillRect(0, 0, PAGE_W, PAGE_H);
-    write(g, "✱", 590, 270, body(300), C.pink, "center");
-    write(g, "Port", 72, 230, display(190), "#fff");
-    write(g, "folio", 72, 400, display(190), "#fff");
-    g.fillStyle = "#fff";
-    g.fillRect(76, 480, 616, 4);
-    write(g, "Samia Ahmed", 76, 560, display(54), C.glow);
-    write(g, "UX/UI Designer and Frontend Developer", 76, 615, body(28), "#fff");
+  return canvasTexture(PAGE_W, PAGE_H, (g) => {
+    box(g, 0, 0, PAGE_W, PAGE_H, 0, C.navy);
+    box(g, 28, 28, 712, 616, 36, C.bg);
+    g.fillStyle = "rgba(35,71,245,0.25)";
+    for (let x = 156; x < 740; x += 128) g.fillRect(x, 28, 2, 616);
+    for (let y = 124; y < 644; y += 84) g.fillRect(28, y, 712, 2);
 
-    const image = new Image();
-    image.onload = () => {
-      const scale = Math.max(PAGE_W / image.width, PAGE_H / image.height);
-      g.drawImage(image, (PAGE_W - image.width * scale) / 2, (PAGE_H - image.height * scale) / 2, image.width * scale, image.height * scale);
-      update();
-    };
-    image.src = `${process.env.PUBLIC_URL}/cover.png`;
+    write(g, "*", 682, 126, body(96), C.pink, "center");
+    fit(g, "Samia Ahmed", 72, 144, 56, 540, C.ink);
+
+    box(g, 56, 196, 656, 208, 32, C.hero);
+    fit(g, "Portfolio", 384, 336, 112, 570, "#fff", "center");
+
+    [["UX/UI Designer", 456], ["Frontend Developer", 532]].forEach(([role, y]) => {
+      g.font = body(32);
+      box(g, 72, y, g.measureText(role).width + 56, 60, 30, C.lime);
+      write(g, role, 100, y + 41, body(32), C.ink);
+    });
+    write(g, "2026", 696, 610, display(44), C.blue, "right");
   });
 }
